@@ -1698,6 +1698,9 @@ def generate_from_arrow_type(pa_type: pa.DataType) -> FeatureType:
         return array_feature(shape=pa_type.shape, dtype=pa_type.value_type)
     elif isinstance(pa_type, pa.JsonType):
         return Json()
+    elif isinstance(pa_type, pa.UuidType):
+        # pyarrow reads Parquet UUID columns as the arrow.uuid extension type
+        return generate_from_arrow_type(pa_type.storage_type)
     elif isinstance(pa_type, pa.DataType):
         return Value(dtype=_arrow_to_datasets_dtype(pa_type))
     else:
@@ -2030,6 +2033,7 @@ class Features(dict):
 
         Also, pa.dictionary is not supported and it uses its underlying type instead.
         Therefore datasets convert DictionaryArray objects to their actual values.
+        Similarly, arrow.uuid uses its storage type instead (fixed_size_binary[16]).
 
         Args:
             pa_schema (`pyarrow.Schema`):

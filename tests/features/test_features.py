@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pandas as pd
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from datasets import Array2D
@@ -964,6 +965,33 @@ def test_features_from_arrow_schema_primitive_data_type(dtype):
 def test_features_from_arrow_schema_list_data_type(list_dtype, scalar_dtype):
     schema = pa.schema([("column_name", list_dtype(scalar_dtype()))])
     assert schema == Features.from_arrow_schema(schema).arrow_schema
+
+
+def test_features_from_arrow_schema_uuid_extension_type(tmp_path):
+    # pyarrow reads Parquet UUID columns as the arrow.uuid extension type
+    table = pa.table({"id": pa.array([b"\x00" * 16], type=pa.uuid())})
+    path = tmp_path / "uuid.parquet"
+    pq.write_table(table, path, store_schema=False)
+    schema = pa.schema(
+        [
+            ("id", pa.uuid()),
+            ("parquet_id", pq.read_schema(path).field("id").type),
+            ("ids", pa.list_(pa.uuid())),
+            ("nested", pa.struct([("id", pa.uuid())])),
+            ("fixed_ids", pa.list_(pa.uuid(), 2)),
+        ]
+    )
+    features = Features.from_arrow_schema(schema)
+    uuid_feature = Value("fixed_size_binary[16]")
+    assert features == Features(
+        {
+            "id": uuid_feature,
+            "parquet_id": uuid_feature,
+            "ids": List(uuid_feature),
+            "nested": {"id": uuid_feature},
+            "fixed_ids": List(uuid_feature, length=2),
+        }
+    )
 
 
 @pytest.mark.parametrize(
